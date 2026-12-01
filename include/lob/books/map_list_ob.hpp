@@ -18,11 +18,16 @@ class EventWriter;
 
 namespace books {
 
+struct MapListConfig {
+    std::uint32_t max_orders{};
+};
+
 class MapListOrderBook final {
+
+  public: // types
+    using Config = MapListConfig;
+
   public:
-    struct Config {
-        std::uint32_t max_orders{};
-    };
     explicit MapListOrderBook(Config config);
 
     MapListOrderBook(const MapListOrderBook &) = delete;

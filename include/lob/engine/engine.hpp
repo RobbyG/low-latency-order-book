@@ -16,9 +16,12 @@
 
 namespace lob::engine {
 
+enum class SpinPolicy { Pause, Busy };
+
 using CommandRing = SpscRing<Command, command_ring_capacity>;
 
-template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input>
+template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
+          SpinPolicy Spin = SpinPolicy::Busy>
 class Engine final {
 
   public: // construction
@@ -35,7 +38,7 @@ class Engine final {
     // engine manipulation API
     void start();
     void stop() noexcept;
-    void wait() noexcept;
+    void join_all() noexcept;
 
     ~Engine() {
         stop();
@@ -43,10 +46,19 @@ class Engine final {
 
   private: // thread loops
     void input_loop(std::stop_token st) noexcept;
-    void book_loop(std::stop_token st) noexcept;
-    void mirror_loop(std::stop_token st) noexcept;
+    void book_loop() noexcept;
+    void mirror_loop() noexcept;
 
-  private: // spsc rings
+  private: // helpers
+    static void idle() noexcept {
+        if constexpr (Spin == SpinPolicy::Pause)
+            pause_cpu();
+    }
+
+  private:
+    std::latch threads_ready_{2}; // mirror + book threads
+
+    // spsc rings
     CommandRing command_ring_;
     EventRing event_ring_;
 

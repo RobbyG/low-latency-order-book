@@ -20,13 +20,15 @@ namespace lob {
 
 namespace books {
 
+struct DenseLadderConfig {
+    Price base{};
+    std::uint32_t max_orders{};
+};
+
 template <std::size_t BandWidth, lob::hashing::OrderIdHashPolicy Hash> class DenseLadderCore {
 
   public: // types
-    struct Config {
-        Price base{};
-        std::uint32_t max_orders{};
-    };
+    using Config = DenseLadderConfig;
 
   protected: // construction
     explicit DenseLadderCore(Config config);

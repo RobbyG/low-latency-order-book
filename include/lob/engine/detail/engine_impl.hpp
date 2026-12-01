@@ -6,17 +6,20 @@
 #include <lob/command.hpp>
 #include <lob/engine/engine.hpp>
 #include <lob/event_writer.hpp>
+#include <lob/input/replay_source.hpp>
 #include <lob/input/source_concepts.hpp>
 #include <lob/instrument.hpp>
+#include <lob/overloaded.hpp>
 #include <lob/spsc_ring.hpp>
 
 namespace lob::engine {
 
 // construction
 
-template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input>
-Engine<Book, Mirror, Input>::Engine(typename Book::Config book_config,
-                                    typename Mirror::Config mirror_config, Input input)
+template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
+          SpinPolicy Spin>
+Engine<Book, Mirror, Input, Spin>::Engine(typename Book::Config book_config,
+                                          typename Mirror::Config mirror_config, Input input)
     : command_ring_(), event_ring_(), input_(std::move(input)), event_writer_(event_ring_),
       book_(book_config), mirror_(mirror_config) {
     if (mirror_config.max_orders < book_config.max_orders)
@@ -26,15 +29,17 @@ Engine<Book, Mirror, Input>::Engine(typename Book::Config book_config,
 
 // engine manipulation API
 
-template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input>
-void Engine<Book, Mirror, Input>::start() {
-    input_thread_ = std::jthread([this](std::stop_token st) { input_loop(st); });
-    book_thread_ = std::jthread([this](std::stop_token st) { book_loop(st); });
+template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
+          SpinPolicy Spin>
+void Engine<Book, Mirror, Input, Spin>::start() {
     mirror_thread_ = std::jthread([this](std::stop_token st) { mirror_loop(st); });
+    book_thread_ = std::jthread([this](std::stop_token st) { book_loop(st); });
+    input_thread_ = std::jthread([this](std::stop_token st) { input_loop(st); });
 }
 
-template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input>
-void Engine<Book, Mirror, Input>::stop() noexcept {
+template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
+          SpinPolicy Spin>
+void Engine<Book, Mirror, Input, Spin>::stop() noexcept {
     input_thread_.request_stop();
     if (input_thread_.joinable())
         input_thread_.join();
@@ -46,8 +51,9 @@ void Engine<Book, Mirror, Input>::stop() noexcept {
         mirror_thread_.join();
 }
 
-template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input>
-void Engine<Book, Mirror, Input>::wait() noexcept {
+template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
+          SpinPolicy Spin>
+void Engine<Book, Mirror, Input, Spin>::join_all() noexcept {
     if (input_thread_.joinable())
         input_thread_.join();
     if (book_thread_.joinable())
@@ -58,20 +64,76 @@ void Engine<Book, Mirror, Input>::wait() noexcept {
 
 // thread loops
 
-template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input>
-void Engine<Book, Mirror, Input>::input_loop(std::stop_token st) noexcept {
+template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
+          SpinPolicy Spin>
+void Engine<Book, Mirror, Input, Spin>::input_loop(std::stop_token st) noexcept {
+    threads_ready_.wait();
+    input_.start();
     while (!st.stop_requested() && !input_.finished()) {
 
         Command command;
         if (!input_.poll(command)) {
-            pause_cpu();
+            idle();
             continue;
         }
-
+        // TODO command content validation
         while (!command_ring_.push(command))
-            pause_cpu();
+            idle();
     }
+
     input_done_.store(true, std::memory_order_release);
+}
+
+template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
+          SpinPolicy Spin>
+void Engine<Book, Mirror, Input, Spin>::book_loop() noexcept {
+    threads_ready_.count_down();
+
+    Command command;
+    while (true) {
+        if (!command_ring_.pop(command)) {
+            if (!input_done_.load(std::memory_order_acquire)) {
+                idle();
+                continue;
+            }
+            if (!command_ring_.pop(command))
+                break;
+        }
+
+        event_writer_.set_command_timestamp(command.t);
+        std::visit(
+            Overloaded{
+                [&](const AddCommand &c) { book_.add_order(c.order, event_writer_); },
+                [&](const CancelCommand &c) { book_.cancel_order(c.id, event_writer_); },
+                [&](const ReduceCommand &c) {
+                    book_.reduce_order_by(c.id, c.quantity, event_writer_);
+                },
+                [&](const ReplaceCommand &c) { book_.replace_order(c.id, c.order, event_writer_); },
+            },
+            command.type);
+    }
+
+    book_done_.store(true, std::memory_order_release);
+}
+
+template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
+          SpinPolicy Spin>
+void Engine<Book, Mirror, Input, Spin>::mirror_loop() noexcept {
+    threads_ready_.count_down();
+
+    MarketEvent event;
+    while (true) {
+        if (!event_ring_.pop(event)) {
+            if (!book_done_.load(std::memory_order_acquire)) {
+                idle();
+                continue;
+            }
+            if (!event_ring_.pop(event))
+                break;
+        }
+
+        mirror_.apply_event(event);
+    }
 }
 
 } // namespace lob::engine
