@@ -4,19 +4,24 @@
 #include <lob/command.hpp>
 #include <lob/event_writer.hpp>
 #include <lob/input/source_concepts.hpp>
-#include <lob/instrument.hpp>
 #include <lob/rings_config.hpp>
 #include <lob/spsc_ring.hpp>
 
 #include <atomic>
-#include <memory>
-#include <stdexcept>
+#include <latch>
 #include <thread>
-#include <utility>
 
 namespace lob::engine {
 
 enum class SpinPolicy { Pause, Busy };
+
+inline constexpr int no_pin = -1;
+
+struct ThreadCores {
+    int input_core{no_pin};
+    int book_core{no_pin};
+    int mirror_core{no_pin};
+};
 
 using CommandRing = SpscRing<Command, command_ring_capacity>;
 
@@ -25,8 +30,8 @@ template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::I
 class Engine final {
 
   public: // construction
-    explicit Engine(typename Book::Config book_config, typename Mirror::Config mirror_config,
-                    Input input);
+    explicit Engine(Book::Config book_config, typename Mirror::Config mirror_config, Input input,
+                    ThreadCores cores = {});
 
     // copy and move disabled
     Engine(const Engine &) = delete;
@@ -57,6 +62,7 @@ class Engine final {
 
   private:
     std::latch threads_ready_{2}; // mirror + book threads
+    ThreadCores cores_{};
 
     // spsc rings
     CommandRing command_ring_;

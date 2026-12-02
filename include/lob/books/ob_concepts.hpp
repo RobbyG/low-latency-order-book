@@ -25,6 +25,7 @@ concept OrderBookCommands = requires(Book &book, const NewOrder &order, OrderId 
     { book.cancel_order(id, event_writer) } noexcept -> std::same_as<CancelResult>;
     { book.reduce_order_by(id, quantity, event_writer) } noexcept -> std::same_as<ReduceResult>;
     { book.replace_order(id, order, event_writer) } noexcept -> std::same_as<ReplaceResult>;
+    { book.end_session(event_writer) } noexcept -> std::same_as<void>;
 
     { book.reset() } noexcept -> std::same_as<void>;
 };

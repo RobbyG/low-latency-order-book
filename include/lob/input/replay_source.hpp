@@ -3,6 +3,12 @@
 #include <lob/command.hpp>
 #include <lob/tsc.hpp>
 
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <utility>
+#include <vector>
+
 namespace lob {
 namespace input {
 
@@ -12,17 +18,27 @@ template <ReplayMode Mode> class ReplaySource {
 
   public: // constants and types
   public: // construction
-    ReplaySource(std::vector<Command> commands)
-        : commands_(std::move(commands), ticks_per_ns_(tsc_ticks_per_ns())) {
+    ReplaySource(std::vector<Command> commands, double ticks_per_ns)
+        : commands_(std::move(commands)) {
         if constexpr (Mode == ReplayMode::Timestamped) {
-            tsc_ticks_.reserve(commands.size());
-            for (const Command &command : commands_)
-                tsc_ticks_.push_back(static_cast<std::uint64_t>(double(command.t) * ticks_per_ns));
+
+            if (commands_.empty)
+                return;
+
+            tsc_ticks_.reserve(commands_.size());
+
+            const Timestamp first_t = commands_.front().t;
+            Timestamp latest_t = first_t;
+
+            for (const Command &comm : commands_) {
+                latest_t = std::max(latest_t, comm.t);
+                tsc_ticks_.push_back(static_cast<std::uint64_t>(
+                    double((latest_t - first_t).get_value()) * ticks_per_ns));
+            }
         }
     }
 
-    // copy and move disabled
-
+    // copy disabled
     ReplaySource(const ReplaySource &) = delete;
     ReplaySource &operator=(const ReplaySource &) = delete;
 
@@ -35,7 +51,7 @@ template <ReplayMode Mode> class ReplaySource {
             start_ = read_tsc();
     }
 
-    bool poll(Command &command) noexcept {
+    bool poll(Command &comm) noexcept {
         if (next_ == commands_.size()) {
             finished_ = true;
             return false;
@@ -46,7 +62,7 @@ template <ReplayMode Mode> class ReplaySource {
             if (read_tsc() - start_ < tsc_ticks_[next_])
                 return false;
         }
-        command = commands_[next_++];
+        comm = commands_[next_++];
         return true;
     }
 
@@ -56,8 +72,8 @@ template <ReplayMode Mode> class ReplaySource {
 
   private: // data members
     std::vector<Command> commands_;
-    double ticks_per_ns_;
     std::vector<std::uint64_t> tsc_ticks_;
+    std::uint64_t start_{0};
     std::size_t next_{0};
     bool finished_{false};
 };
