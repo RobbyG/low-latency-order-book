@@ -10,7 +10,8 @@
 #include <lob/input/source_concepts.hpp>
 #include <lob/instrument.hpp>
 #include <lob/overloaded.hpp>
-#include <lob/spsc_ring.hpp>
+#include <lob/rings/spmc_broadcast_ring.hpp>
+#include <lob/rings/spsc_ring.hpp>
 #include <lob/thread_util.hpp>
 
 namespace lob::engine {
@@ -21,9 +22,11 @@ template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::I
           SpinPolicy Spin>
 Engine<Book, Mirror, Input, Spin>::Engine(Book::Config book_config,
                                           typename Mirror::Config mirror_config, Input input,
+                                          const std::filesystem::path &trade_csv_path,
                                           ThreadCores cores)
     : cores_(cores), command_ring_(), event_ring_(), input_(std::move(input)),
-      event_writer_(event_ring_), book_(book_config), mirror_(mirror_config) {
+      event_writer_(event_ring_), book_(book_config), mirror_(mirror_config),
+      output_(trade_csv_path) {
     if (mirror_config.max_orders < book_config.max_orders)
         throw std::invalid_argument(
             "mirror must be able to hold at least as many orders as the book");
@@ -34,6 +37,7 @@ Engine<Book, Mirror, Input, Spin>::Engine(Book::Config book_config,
 template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
           SpinPolicy Spin>
 void Engine<Book, Mirror, Input, Spin>::start() {
+    output_thread_ = std::jthread([this]() { output_loop(); });
     mirror_thread_ = std::jthread([this]() { mirror_loop(); });
     book_thread_ = std::jthread([this]() { book_loop(); });
     input_thread_ = std::jthread([this](std::stop_token st) { input_loop(st); });
@@ -43,14 +47,7 @@ template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::I
           SpinPolicy Spin>
 void Engine<Book, Mirror, Input, Spin>::stop() noexcept {
     input_thread_.request_stop();
-    if (input_thread_.joinable())
-        input_thread_.join();
-    book_thread_.request_stop();
-    if (book_thread_.joinable())
-        book_thread_.join();
-    mirror_thread_.request_stop();
-    if (mirror_thread_.joinable())
-        mirror_thread_.join();
+    join_all();
 }
 
 template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
@@ -62,6 +59,8 @@ void Engine<Book, Mirror, Input, Spin>::join_all() noexcept {
         book_thread_.join();
     if (mirror_thread_.joinable())
         mirror_thread_.join();
+    if (output_thread_.joinable())
+        output_thread_.join();
 }
 
 // thread loops
@@ -106,16 +105,19 @@ void Engine<Book, Mirror, Input, Spin>::book_loop() noexcept {
                 break;
         }
 
+        // TODO (maybe) deal with return values from book commands
         event_writer_.set_command_timestamp(command.t);
         std::visit(
             Overloaded{
-                [&](const AddCommand &c) { book_.add_order(c.order, event_writer_); },
-                [&](const CancelCommand &c) { book_.cancel_order(c.id, event_writer_); },
+                [&](const AddCommand &c) { (void)book_.add_order(c.order, event_writer_); },
+                [&](const CancelCommand &c) { (void)book_.cancel_order(c.id, event_writer_); },
                 [&](const ReduceCommand &c) {
-                    book_.reduce_order_by(c.id, c.quantity, event_writer_);
+                    (void)book_.reduce_order_by(c.id, c.quantity, event_writer_);
                 },
-                [&](const ReplaceCommand &c) { book_.replace_order(c.id, c.order, event_writer_); },
-                [&](const EndSessionCommand &c) { book_.end_session(event_writer); },
+                [&](const ReplaceCommand &c) {
+                    (void)book_.replace_order(c.id, c.order, event_writer_);
+                },
+                [&](const EndSessionCommand &) { book_.end_session(event_writer_); },
             },
             command.type);
     }
@@ -132,17 +134,40 @@ void Engine<Book, Mirror, Input, Spin>::mirror_loop() noexcept {
 
     MarketEvent event;
     while (true) {
-        if (!event_ring_.pop(event)) {
+        if (!event_ring_.pop<mirror_consumer_id>(event)) {
             if (!book_done_.load(std::memory_order_acquire)) {
                 idle();
                 continue;
             }
-            if (!event_ring_.pop(event))
+            if (!event_ring_.pop<mirror_consumer_id>(event))
                 break;
         }
 
         mirror_.apply_event(event);
     }
+}
+
+template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
+          SpinPolicy Spin>
+void Engine<Book, Mirror, Input, Spin>::output_loop() noexcept {
+    if (cores_.output_core != no_pin)
+        pin_to_core_or_die(cores_.output_core);
+    threads_ready_.count_down();
+
+    MarketEvent event;
+    while (true) {
+        if (!event_ring_.pop<output_consumer_id>(event)) {
+            if (!book_done_.load(std::memory_order_acquire)) {
+                idle();
+                continue;
+            }
+            if (!event_ring_.pop<output_consumer_id>(event))
+                break;
+        }
+
+        output_.write_trade(event);
+    }
+    output_.print_buffer();
 }
 
 } // namespace lob::engine

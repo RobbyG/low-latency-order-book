@@ -1,13 +1,13 @@
 #pragma once
 
 #include <lob/market_event.hpp>
+#include <lob/rings/spmc_broadcast_ring.hpp>
 #include <lob/rings_config.hpp>
-#include <lob/spsc_ring.hpp>
 #include <lob/thread_util.hpp>
 
 namespace lob {
 
-using EventRing = SpscRing<MarketEvent, event_ring_capacity>;
+using EventRing = SpmcBroadcastRing<MarketEvent, event_ring_capacity, event_ring_consumer_count>;
 
 // matcher stalls if event ring is full, ring size should be large enough to avoid this, but if it
 // happens, we pause the CPU

@@ -16,4 +16,9 @@ inline constexpr std::size_t event_ring_capacity = 1 << 17; // 131072 - 1 trades
 static_assert((event_ring_capacity & (event_ring_capacity - 1)) == 0,
               "event_ring_capacity must be a power of 2");
 
+inline constexpr std::size_t event_ring_consumer_count = 2; // mirror + output
+
+inline constexpr std::size_t mirror_consumer_id = 0;
+inline constexpr std::size_t output_consumer_id = 1;
+
 } // namespace lob

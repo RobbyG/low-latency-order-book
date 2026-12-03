@@ -26,8 +26,7 @@ target_include_directories(lob_headers
 # ============================================================
 
 add_library(lob_core STATIC
-    src/engine.cpp
-    src/books/map_list_ob.cpp
+    src/output/trade_csv_writer.cpp
 )
 
 target_link_libraries(lob_core
@@ -45,19 +44,20 @@ target_compile_options(lob_core
 )
 
 # ============================================================
-# Dense ladder compile check
+# Main execution
 # ============================================================
+find_package(Threads REQUIRED)
 
-add_library(dense_compile_check OBJECT
-    tests/instantiate_dense_ladder.cpp
-)
+add_executable(lob_engine src/main.cpp)
 
-target_link_libraries(dense_compile_check
+target_link_libraries(lob_engine
     PRIVATE
+        lob_core
         lob_headers
+        Threads::Threads
 )
 
-target_compile_options(dense_compile_check
+target_compile_options(lob_engine
     PRIVATE
         -Wall
         -Wextra

@@ -4,12 +4,17 @@
 #include <lob/command.hpp>
 #include <lob/event_writer.hpp>
 #include <lob/input/source_concepts.hpp>
+#include <lob/output/trade_csv_writer.hpp>
+#include <lob/rings/spsc_ring.hpp>
 #include <lob/rings_config.hpp>
-#include <lob/spsc_ring.hpp>
+#include <lob/thread_util.hpp>
 
 #include <atomic>
+#include <filesystem>
 #include <latch>
+#include <stdexcept>
 #include <thread>
+#include <utility>
 
 namespace lob::engine {
 
@@ -21,6 +26,7 @@ struct ThreadCores {
     int input_core{no_pin};
     int book_core{no_pin};
     int mirror_core{no_pin};
+    int output_core{no_pin};
 };
 
 using CommandRing = SpscRing<Command, command_ring_capacity>;
@@ -31,7 +37,7 @@ class Engine final {
 
   public: // construction
     explicit Engine(Book::Config book_config, typename Mirror::Config mirror_config, Input input,
-                    ThreadCores cores = {});
+                    const std::filesystem::path &trades_csv_path, ThreadCores cores = {});
 
     // copy and move disabled
     Engine(const Engine &) = delete;
@@ -53,6 +59,7 @@ class Engine final {
     void input_loop(std::stop_token st) noexcept;
     void book_loop() noexcept;
     void mirror_loop() noexcept;
+    void output_loop() noexcept;
 
   private: // helpers
     static void idle() noexcept {
@@ -61,10 +68,10 @@ class Engine final {
     }
 
   private:
-    std::latch threads_ready_{2}; // mirror + book threads
+    std::latch threads_ready_{3}; // book, mirror and output threads
     ThreadCores cores_{};
 
-    // spsc rings
+    // rings
     CommandRing command_ring_;
     EventRing event_ring_;
 
@@ -78,6 +85,9 @@ class Engine final {
     // mirror thread data
     alignas(cache_line_size) Mirror mirror_;
 
+    // output thread data
+    alignas(cache_line_size) output::TradeCsvWriter output_;
+
     // thread stoppers
     alignas(cache_line_size) std::atomic<bool> input_done_{false};
     std::atomic<bool> book_done_{false};
@@ -86,6 +96,7 @@ class Engine final {
     std::jthread input_thread_;
     std::jthread book_thread_;
     std::jthread mirror_thread_;
+    std::jthread output_thread_;
 };
 
 } // namespace lob::engine
