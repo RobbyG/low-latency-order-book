@@ -29,7 +29,7 @@ class TradeCsvWriter final {
     TradeCsvWriter &operator=(TradeCsvWriter &&) = delete;
 
     void write_trade(const MarketEvent &event) noexcept;
-    void print_buffer() noexcept;
+    void flush() noexcept;
 
     std::uint64_t failed_writes() const noexcept {
         return failed_writes_;
@@ -38,7 +38,7 @@ class TradeCsvWriter final {
   private: // constants and types
     static constexpr std::size_t buffer_size = 64 * 1024;
     static constexpr std::size_t max_line_size = 256;
-    static_assert(buffer_size > max_line_size);
+    static_assert(buffer_size > max_line_size, "the buffer must be bigger than a single line");
 
     struct FileCloser {
         void operator()(std::FILE *f) const noexcept {

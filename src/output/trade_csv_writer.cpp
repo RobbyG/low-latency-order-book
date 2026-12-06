@@ -21,7 +21,7 @@ TradeCsvWriter::TradeCsvWriter(const std::filesystem::path &path)
 }
 
 TradeCsvWriter::~TradeCsvWriter() {
-    print_buffer();
+    flush();
 }
 
 void TradeCsvWriter::write_trade(const MarketEvent &event) noexcept {
@@ -30,7 +30,7 @@ void TradeCsvWriter::write_trade(const MarketEvent &event) noexcept {
         return;
 
     if (buffer_size - used_ < max_line_size)
-        print_buffer();
+        flush();
 
     char *pos = buffer_.data() + used_;
 
@@ -52,7 +52,7 @@ void TradeCsvWriter::write_trade(const MarketEvent &event) noexcept {
     used_ = static_cast<std::size_t>(pos - buffer_.data());
 }
 
-void TradeCsvWriter::print_buffer() noexcept {
+void TradeCsvWriter::flush() noexcept {
     if (used_ == 0)
         return;
 

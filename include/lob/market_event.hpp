@@ -43,6 +43,7 @@ struct alignas(cache_line_size) MarketEvent {
 };
 
 static_assert(std::is_trivially_copyable_v<MarketEvent>,
-              "all even types must be trivially copyable");
-static_assert(sizeof(MarketEvent) <= cache_line_size);
+              "all event types must be trivially copyable");
+static_assert(sizeof(MarketEvent) <= cache_line_size,
+              "MarketEvent must fit into a single cache line");
 } // namespace lob

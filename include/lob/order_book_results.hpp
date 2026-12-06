@@ -75,8 +75,8 @@ enum class ReduceStatus : std::uint8_t {
     Reduced,
     Cancelled,
     NotFound,
+    ExceedsRestingQuantity,
     NotAttempted,
-    ExceedsRestingQuantity
 };
 
 struct ReduceResult {

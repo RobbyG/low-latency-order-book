@@ -11,3 +11,8 @@ compile_commands.json
 *.exe
 
 .DS_Store
+
+build.log
+out/
+.VSCodeCounter/
+Testing/

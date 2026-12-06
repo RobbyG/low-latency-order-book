@@ -167,7 +167,7 @@ void Engine<Book, Mirror, Input, Spin>::output_loop() noexcept {
 
         output_.write_trade(event);
     }
-    output_.print_buffer();
+    output_.flush();
 }
 
 } // namespace lob::engine
