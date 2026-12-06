@@ -65,6 +65,9 @@ DenseLadderOrderBook<BandWidth, Hash>::reduce_order_by(OrderId id, Quantity quan
     case ReduceStatus::NotFound:
         event_writer.write_event(OrderRejected{.id = id, .reason = RejectReason::UnknownOrderId});
         break;
+    case ReduceStatus::NotAttempted:
+        assert(false && "reduce_order never returns NotAttempted");
+        std::unreachable();
     case ReduceStatus::ExceedsRestingQuantity:
         event_writer.write_event(
             OrderRejected{.id = id, .reason = RejectReason::ExceedsRestingQuantity});
@@ -85,8 +88,8 @@ DenseLadderOrderBook<BandWidth, Hash>::replace_order(OrderId id, const NewOrder 
     if (slot == invalid_hash_slot) {
         event_writer.write_event(OrderRejected{.id = id, .reason = RejectReason::UnknownOrderId});
         return ReplaceResult{.new_quantity = Quantity{0},
-                             .add_status = AddStatus::NotAttempted,
                              .cancel_status = CancelStatus::NotFound,
+                             .add_status = AddStatus::NotAttempted,
                              .outcome = MatchOutcome::None};
     }
 
@@ -94,8 +97,8 @@ DenseLadderOrderBook<BandWidth, Hash>::replace_order(OrderId id, const NewOrder 
         event_writer.write_event(
             OrderRejected{.id = id, .reason = RejectReason::SideChangeNotAllowed});
         return ReplaceResult{.new_quantity = Quantity{0},
-                             .add_status = AddStatus::NotAttempted,
                              .cancel_status = CancelStatus::NotAttempted,
+                             .add_status = AddStatus::NotAttempted,
                              .outcome = MatchOutcome::None};
     }
 
@@ -106,8 +109,8 @@ DenseLadderOrderBook<BandWidth, Hash>::replace_order(OrderId id, const NewOrder 
         event_writer.write_event(
             OrderRejected{.id = id, .reason = validation_reject_reason(add_status)});
         return ReplaceResult{.new_quantity = Quantity{0},
-                             .add_status = add_status,
                              .cancel_status = CancelStatus::NotAttempted,
+                             .add_status = add_status,
                              .outcome = MatchOutcome::None};
     }
 
@@ -117,8 +120,8 @@ DenseLadderOrderBook<BandWidth, Hash>::replace_order(OrderId id, const NewOrder 
     AddResult result = add_validated_order(order, event_writer);
 
     return ReplaceResult{.new_quantity = result.remaining,
-                         .add_status = result.status,
                          .cancel_status = CancelStatus::Cancelled,
+                         .add_status = result.status,
                          .outcome = result.outcome};
 }
 
@@ -316,6 +319,9 @@ DenseLadderOrderBook<BandWidth, Hash>::add_validated_order(const NewOrder &order
                          .stp_decremented = stp_decremented,
                          .status = AddStatus::RemainderCancelled,
                          .outcome = match_outcome};
+    case MatchOutcome::None:
+        assert(false && "match_order never returns None");
+        std::unreachable();
     }
 
     std::unreachable();
@@ -323,8 +329,7 @@ DenseLadderOrderBook<BandWidth, Hash>::add_validated_order(const NewOrder &order
 
 template <std::size_t BandWidth, lob::hashing::OrderIdHashPolicy Hash>
 template <bool StpActive>
-auto DenseLadderOrderBook<BandWidth, Hash>::scan_level(const Level &level, Price level_price,
-                                                       const NewOrder &order,
+auto DenseLadderOrderBook<BandWidth, Hash>::scan_level(const Level &level, const NewOrder &order,
                                                        Quantity &remaining) const noexcept
     -> MatchOutcome {
     if constexpr (StpActive) {
@@ -378,8 +383,8 @@ bool DenseLadderOrderBook<BandWidth, Hash>::can_fill_levels(const NewOrder &orde
     const Price limit = effective_limit(order);
 
     MatchOutcome outcome = MatchOutcome::Exhausted;
-    auto visit = [&](const Level &level, Price price) {
-        outcome = scan_level<StpActive>(level, price, order, remaining);
+    auto visit = [&](const Level &level, Price) {
+        outcome = scan_level<StpActive>(level, order, remaining);
         return outcome == MatchOutcome::Exhausted ? WalkControl::Continue : WalkControl::Stop;
     };
 

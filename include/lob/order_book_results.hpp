@@ -38,10 +38,10 @@ enum class AddStatus : std::uint8_t {
 };
 
 struct AddResult {
-    Quantity remaining;
-    Quantity stp_decremented;
-    AddStatus status;
-    MatchOutcome outcome;
+    Quantity remaining{};
+    Quantity stp_decremented{};
+    AddStatus status{AddStatus::NotAttempted};
+    MatchOutcome outcome{MatchOutcome::None};
 
     [[nodiscard]] bool accepted() const noexcept {
         return status == AddStatus::Accepted;
@@ -62,8 +62,8 @@ enum class CancelStatus : std::uint8_t {
 };
 
 struct CancelResult {
-    Quantity quantity;
-    CancelStatus status;
+    Quantity quantity{};
+    CancelStatus status{CancelStatus::NotAttempted};
 
     [[nodiscard]] bool cancelled() const noexcept {
         return status == CancelStatus::Cancelled;
@@ -71,13 +71,19 @@ struct CancelResult {
 };
 static_assert(sizeof(CancelResult) <= 16, "CancelResult size must be <= 16 bytes");
 
-enum class ReduceStatus : std::uint8_t { Reduced, Cancelled, NotFound, ExceedsRestingQuantity };
+enum class ReduceStatus : std::uint8_t {
+    Reduced,
+    Cancelled,
+    NotFound,
+    NotAttempted,
+    ExceedsRestingQuantity
+};
 
 struct ReduceResult {
-    Quantity old_quantity;
-    Quantity new_quantity;
+    Quantity new_quantity{};
+    Quantity old_quantity{};
 
-    ReduceStatus status;
+    ReduceStatus status{ReduceStatus::NotAttempted};
 
     [[nodiscard]] bool changed() const noexcept {
         return status == ReduceStatus::Reduced || status == ReduceStatus::Cancelled;
@@ -87,10 +93,10 @@ static_assert(sizeof(ReduceResult) <= 24, "ReduceResult size must be <= 24 bytes
 
 struct ReplaceResult {
 
-    Quantity new_quantity;
-    CancelStatus cancel_status;
-    AddStatus add_status;
-    MatchOutcome outcome;
+    Quantity new_quantity{};
+    CancelStatus cancel_status{CancelStatus::NotAttempted};
+    AddStatus add_status{AddStatus::NotAttempted};
+    MatchOutcome outcome{MatchOutcome::None};
 
     [[nodiscard]] bool replaced() const noexcept {
         return cancel_status == CancelStatus::Cancelled && add_status == AddStatus::Accepted;
@@ -104,8 +110,8 @@ struct ReplaceResult {
 static_assert(sizeof(ReplaceResult) == 16, "ReplaceResult size must be 16 bytes");
 
 struct CopyResult {
-    std::uint32_t written;
-    std::uint32_t available;
+    std::uint32_t written{};
+    std::uint32_t available{};
 
     [[nodiscard]] bool truncated() const noexcept {
         return written < available;
@@ -115,28 +121,28 @@ struct CopyResult {
 // L1 view
 
 struct PriceQuantity {
-    Price price;
-    Quantity quantity;
+    Price price{};
+    Quantity quantity{};
 };
 static_assert(sizeof(PriceQuantity) == 16, "PriceQuantity size must be 16 bytes");
 
 // L2 view
 struct PriceLevel {
-    Price price;
-    Quantity total_quantity;
-    std::uint32_t order_count;
-    Side side;
+    Price price{};
+    Quantity total_quantity{};
+    std::uint32_t order_count{};
+    Side side{};
 };
 static_assert(sizeof(PriceLevel) == 24, "PriceLevel size must be 24 bytes");
 
 // L3 view
 struct OrderView {
-    OrderId id;
-    Price price;
-    Quantity quantity;
-    StpId stp_id;
-    Side side;
-    TimeInForce time_in_force;
+    OrderId id{};
+    Price price{};
+    Quantity quantity{};
+    StpId stp_id{};
+    Side side{};
+    TimeInForce time_in_force{};
 };
 static_assert(sizeof(OrderView) == 32, "OrderView size must be 32 bytes");
 

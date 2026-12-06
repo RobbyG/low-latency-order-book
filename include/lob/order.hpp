@@ -41,15 +41,15 @@ static_assert(std::is_trivially_copyable_v<RawNewOrder>,
               "RawNewOrder must be trivially copyable for buffer ring usage");
 
 struct NewOrder {
-    OrderId id;
-    Price price;
-    Quantity quantity;
-    StpId stp_id; // placed here for byte alignment purposes
+    OrderId id{};
+    Price price{};
+    Quantity quantity{};
+    StpId stp_id{}; // placed here for byte alignment purposes
 
-    Side side;
-    OrderType order_type;
-    TimeInForce time_in_force;
-    SelfTradeResolve self_trade_resolve;
+    Side side{};
+    OrderType order_type{};
+    TimeInForce time_in_force{};
+    SelfTradeResolve self_trade_resolve{};
 };
 static_assert(sizeof(NewOrder) == 32, "NewOrder must be 32 bytes in size");
 static_assert(std::is_trivially_copyable_v<NewOrder>,

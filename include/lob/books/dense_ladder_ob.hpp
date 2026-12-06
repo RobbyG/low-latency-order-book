@@ -80,8 +80,7 @@ class DenseLadderOrderBook final : public DenseLadderCore<BandWidth, Hash> {
 
     // fill check
     template <bool StpActive>
-    [[nodiscard]] MatchOutcome scan_level(const Level &level, Price level_price,
-                                          const NewOrder &order,
+    [[nodiscard]] MatchOutcome scan_level(const Level &level, const NewOrder &order,
                                           Quantity &remaining) const noexcept;
 
     template <Side S, bool StpActive>

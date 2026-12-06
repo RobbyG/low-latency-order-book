@@ -22,7 +22,7 @@ template <ReplayMode Mode> class ReplaySource {
         : commands_(std::move(commands)) {
         if constexpr (Mode == ReplayMode::Timestamped) {
 
-            if (commands_.empty)
+            if (commands_.empty())
                 return;
 
             tsc_ticks_.reserve(commands_.size());
