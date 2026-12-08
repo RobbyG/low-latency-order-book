@@ -1,5 +1,6 @@
 #include <lob/books/dense_ladder_mirror.hpp>
 #include <lob/books/dense_ladder_ob.hpp>
+#include <lob/books/ob_snapshot.hpp>
 #include <lob/command.hpp>
 #include <lob/engine/engine.hpp>
 #include <lob/input/replay_source.hpp>
@@ -85,8 +86,21 @@ int main() {
         auto engine = std::make_unique<Engine>(
             book_config, book_config, std::move(input_source), "out/trades.csv",
             lob::engine::ThreadCores{.input_core = 6, .book_core = 2, .mirror_core = 4});
+
         engine->start();
         engine->join_all();
+
+        lob::books::BookSnapshot book_snapshot(book_config.max_orders);
+        lob::books::BookSnapshot mirror_snapshot(book_config.max_orders);
+
+        book_snapshot.get_snapshot(engine->get_book());
+        mirror_snapshot.get_snapshot(engine->get_mirror());
+
+        if (book_snapshot != mirror_snapshot) {
+            std::println(stderr, "book and mirror don't match");
+            return 2;
+        }
+
     } catch (const std::exception &e) {
         std::println(stderr, "error: {}", e.what());
         return 1;

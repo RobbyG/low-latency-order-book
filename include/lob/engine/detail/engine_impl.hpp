@@ -30,6 +30,7 @@ Engine<Book, Mirror, Input, Spin>::Engine(Book::Config book_config,
     if (mirror_config.max_orders < book_config.max_orders)
         throw std::invalid_argument(
             "mirror must be able to hold at least as many orders as the book");
+    state_ = State::Created;
 }
 
 // engine manipulation API
@@ -37,10 +38,22 @@ Engine<Book, Mirror, Input, Spin>::Engine(Book::Config book_config,
 template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
           SpinPolicy Spin>
 void Engine<Book, Mirror, Input, Spin>::start() {
-    output_thread_ = std::jthread([this]() { output_loop(); });
-    mirror_thread_ = std::jthread([this]() { mirror_loop(); });
-    book_thread_ = std::jthread([this]() { book_loop(); });
-    input_thread_ = std::jthread([this](std::stop_token st) { input_loop(st); });
+    if (state_ != State::Created)
+        throw std::logic_error("Engine::start() can only be called once");
+
+    try {
+        output_thread_ = std::jthread([this]() { output_loop(); });
+        mirror_thread_ = std::jthread([this]() { mirror_loop(); });
+        book_thread_ = std::jthread([this]() { book_loop(); });
+        input_thread_ = std::jthread([this](std::stop_token st) { input_loop(st); });
+    } catch (...) {
+        input_done_.store(true, std::memory_order_release);
+
+        if (!book_thread_.joinable())
+            book_done_.store(true, std::memory_order_release);
+        join_all();
+        throw;
+    }
 }
 
 template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
@@ -61,6 +74,8 @@ void Engine<Book, Mirror, Input, Spin>::join_all() noexcept {
         mirror_thread_.join();
     if (output_thread_.joinable())
         output_thread_.join();
+
+    state_ = State::Finished;
 }
 
 // thread loops

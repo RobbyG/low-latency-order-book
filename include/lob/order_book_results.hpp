@@ -128,6 +128,9 @@ static_assert(sizeof(PriceQuantity) == 16, "PriceQuantity size must be 16 bytes"
 
 // L2 view
 struct PriceLevel {
+
+    bool operator==(const PriceLevel &) const = default;
+
     Price price{};
     Quantity total_quantity{};
     std::uint32_t order_count{};
@@ -137,6 +140,9 @@ static_assert(sizeof(PriceLevel) == 24, "PriceLevel size must be 24 bytes");
 
 // L3 view
 struct OrderView {
+
+    bool operator==(const OrderView &) const = default;
+
     OrderId id{};
     Price price{};
     Quantity quantity{};

@@ -31,6 +31,10 @@ struct ThreadCores {
 
 using CommandRing = SpscRing<Command, command_ring_capacity>;
 
+// The engine commands start, stop, join_all and the book/mirror getters must all be called from the
+// same thread, including anything that chages state_; there is currently no mutex or otherwise
+// control
+
 template <books::OrderBookSkeleton Book, books::OrderBookMirror Mirror, input::InputSource Input,
           SpinPolicy Spin = SpinPolicy::Busy>
 class Engine final {
@@ -55,6 +59,22 @@ class Engine final {
         stop();
     }
 
+  public: // getters
+    const Book &get_book() const {
+        if (state_ != State::Finished)
+            throw std::logic_error("book loop needs to be finished, call join_all() first");
+        return book_;
+    }
+
+    const Mirror &get_mirror() const {
+        if (state_ != State::Finished)
+            throw std::logic_error("mirror loop needs to be finished, call join_all() first");
+        return mirror_;
+    }
+
+  private: // constants and types
+    enum class State { Created, Running, Finished };
+
   private: // thread loops
     void input_loop(std::stop_token st) noexcept;
     void book_loop() noexcept;
@@ -68,6 +88,8 @@ class Engine final {
     }
 
   private:
+    State state_{State::Created};
+
     std::latch threads_ready_{3}; // book, mirror and output threads
     ThreadCores cores_{};
 

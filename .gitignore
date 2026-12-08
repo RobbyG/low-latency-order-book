@@ -16,3 +16,6 @@ build.log
 out/
 .VSCodeCounter/
 Testing/
+
+data/*
+!data/.gitkeep
