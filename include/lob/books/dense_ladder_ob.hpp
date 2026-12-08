@@ -50,6 +50,18 @@ class DenseLadderOrderBook final : public DenseLadderCore<BandWidth, Hash> {
 
     void end_session(EventWriter &event_writer) noexcept; // good for day purge
 
+  public: // views taken from the core - for testing purposes only
+    using Core::best_ask;
+    using Core::best_bid;
+    using Core::best_price_quantity;
+    using Core::copy_ask_depth;
+    using Core::copy_best_ask_orders;
+    using Core::copy_best_bid_orders;
+    using Core::copy_bid_depth;
+    using Core::copy_depth;
+    using Core::copy_orders_at_price;
+    using Core::find_order;
+
   private: // names from the core
     using Core::invalid_hash_slot;
     using Core::invalid_price_slot;

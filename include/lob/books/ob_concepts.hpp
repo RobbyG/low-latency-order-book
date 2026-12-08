@@ -69,6 +69,10 @@ template <typename Book>
 concept OrderBookImpl = OrderBookConstructible<Book> && OrderBookCommands<Book> &&
                         OrderBookL1View<Book> && OrderBookL2View<Book> && OrderBookL3View<Book>;
 
+template <typename Book>
+concept OrderBookViews = OrderBookConstructible<Book> && OrderBookL1View<Book> &&
+                         OrderBookL2View<Book> && OrderBookL3View<Book>;
+
 template <typename Mirror>
 concept OrderBookMirror =
     OrderBookConstructible<Mirror> && OrderBookL1View<Mirror> && OrderBookL2View<Mirror> &&
